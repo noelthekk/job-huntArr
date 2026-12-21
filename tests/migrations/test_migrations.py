@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -47,7 +47,7 @@ async def _filler(conn: Any, table: str, column: str, data_type: str, udt: str) 
             udt,
         )
     if data_type == "ARRAY":
-        return []
+        return cast(list[Any], [])
     if data_type in ("json", "jsonb"):
         return "[]"
     if data_type == "boolean":
@@ -78,7 +78,7 @@ async def _insert(conn: Any, table: str, values: dict[str, Any]) -> int:
     cols = list(row)
     placeholders = ", ".join(f"${i}" for i in range(1, len(cols) + 1))
     sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders}) RETURNING id"
-    return await conn.fetchval(sql, *row.values())
+    return cast(int, await conn.fetchval(sql, *row.values()))
 
 
 @pytest.fixture

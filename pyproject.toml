@@ -26,6 +26,7 @@ dev = [
     "pytest-cov==7.1.0",
     "respx==0.23.1",  # fake HTTP in tests
     "types-pyyaml==6.0.12.20261220",
+    "pyrefly==1.5.3",
 ]
 
 [build-system]

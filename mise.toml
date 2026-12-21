@@ -21,6 +21,10 @@ run = "uv sync --locked"
 description = "Build the agent if needed and start the whole stack in the background"
 run = "docker compose up -d --build"
 
+description = "Bring the app up: start Postgres, Hatchet and NocoDB, migrate, sync config, then build the NocoDB views"
+  "uv run --locked python scripts/sync_companies.py",
+  "uv run --locked python scripts/sync_keywords.py",
+  "uv run --locked python scripts/nocodb_setup.py",
 [tasks.down]
 description = "Stop and remove the containers; volumes and data are kept"
 run = "docker compose down --timeout 30"
@@ -53,8 +57,22 @@ description = "Create the worker API token, write HATCHET_CLIENT_TOKEN into .env
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/hatchet_token.ps1"
 
 [tasks.nocodb-setup]
-description = "Connect NocoDB to the app database and build the job views, idempotent (not yet available: P1.15)"
+description = "Connect NocoDB to the app database and build the job views, idempotent"
 run = "uv run --locked python scripts/nocodb_setup.py"
+
+[tasks.sync-companies]
+description = "Sync config/companies.jsonl into the companies table"
+run = "uv run --locked python scripts/sync_companies.py"
+
+[tasks.sync-companies.env]
+APP_DATABASE_URL = "postgresql://app:{{ env.APP_DB_PASSWORD | default(value='') }}@127.0.0.1:5433/app"
+
+[tasks.sync-keywords]
+description = "Sync config/keywords.json into the search_terms table"
+run = "uv run --locked python scripts/sync_keywords.py"
+
+[tasks.sync-keywords.env]
+APP_DATABASE_URL = "postgresql://app:{{ env.APP_DB_PASSWORD | default(value='') }}@127.0.0.1:5433/app"
 
 [tasks.nocodb-setup.env]
 APP_DATABASE_URL = "postgresql://app:{{ env.APP_DB_PASSWORD | default(value='') }}@127.0.0.1:5433/app"

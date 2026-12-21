@@ -101,6 +101,28 @@ WHERE active OR NOT $1::boolean
 ORDER BY id
 """
 
+_DELETE_MISSING_SEARCH_TERMS = """
+DELETE FROM search_terms
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM jsonb_to_recordset($1::jsonb) AS wanted(
+        term text,
+        type text,
+        field text,
+        active boolean
+    )
+    WHERE search_terms.term = wanted.term
+      AND search_terms.type = wanted.type
+      AND search_terms.field = wanted.field
+)
+"""
+
+_UPSERT_SEARCH_TERM = """
+INSERT INTO search_terms (term, type, field, active)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (term, type, field) DO UPDATE SET active = EXCLUDED.active
+"""
+
 # --- jobs -----------------------------------------------------------------------
 
 # RawJob fields stored unchanged in the jobs column of the same name.
@@ -476,6 +498,18 @@ class PostgresRepository:
         """Return the search terms, by default only the active ones."""
         rows = await self._pool.fetch(_LIST_SEARCH_TERMS, active_only)
         return [SearchTerm.model_validate(dict(row)) for row in rows]
+
+    async def sync_search_terms(self, terms: Sequence[SearchTerm]) -> dict[str, int]:
+        """Replace search_terms with the configured terms."""
+        wanted = [term.model_dump(mode="json") for term in terms]
+        async with self._pool.acquire() as conn, conn.transaction():
+            result = await conn.execute(_DELETE_MISSING_SEARCH_TERMS, json.dumps(wanted))
+            deleted = int(result.rsplit(" ", 1)[-1])
+            await conn.executemany(
+                _UPSERT_SEARCH_TERM,
+                [(term.term, term.type.value, term.field.value, term.active) for term in terms],
+            )
+        return {"terms": len(terms), "deleted": deleted}
 
     # --- jobs ---------------------------------------------------------------
 

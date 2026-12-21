@@ -1,0 +1,65 @@
+{
+  "include": {
+    "title": [
+      "ai",
+      "artificial intelligence",
+      "ai engineer",
+      "backend",
+      "back end",
+      "back-end",
+      "computer vision",
+      "data analyst",
+      "data engineer",
+      "data science",
+      "data scientist",
+      "deep learning",
+      "full stack",
+      "full-stack",
+      "fullstack",
+      "llm",
+      "machine learning",
+      "ml",
+      "mlops",
+      "nlp",
+      "sde",
+      "software developer",
+      "software engineer",
+      "software engineering"
+    ],
+    "location": [
+      "abu dhabi",
+      "amsterdam",
+      "belfast",
+      "bristol",
+      "cambridge",
+      "dubai",
+      "edinburgh",
+      "eindhoven",
+      "glasgow",
+      "leeds",
+      "london",
+      "manchester",
+      "mumbai",
+      "netherlands",
+      "northern ireland",
+      "oxford",
+      "paris",
+      "rotterdam",
+      "scotland",
+      "the hague",
+      "uae",
+      "united arab emirates",
+      "united kingdom",
+      "uk",
+      "utrecht"
+    ]
+  },
+  "exclude": {
+    "title": [
+      "senior",
+      "sr",
+      "associate",
+      "mid"
+    ]
+  }
+}
