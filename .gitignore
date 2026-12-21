@@ -1,0 +1,66 @@
+# --- Secrets and local config ---------------------------------------------
+# .env holds database passwords and tokens. .env.example (no values) is committed.
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# --- Backups, dumps and exports (contain your data, including logins) ------
+/backups/
+/exports/
+*.dump
+*.sql.gz
+*.backup
+*.bak
+*.bak.*
+# Database dumps. Migration SQL lives under migrations/ and docker/, which stay tracked.
+/*.sql
+/dumps/
+
+# --- Local data that should only live in Docker volumes --------------------
+/data/
+/pgdata/
+/nocodb-data/
+/hatchet-config/
+*.sqlite
+*.sqlite3
+*.db
+
+# --- Logs and run artifacts -------------------------------------------------
+/logs/
+*.log
+/artifacts/
+/screenshots/
+
+# --- Python -------------------------------------------------------------------
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+wheels/
+.venv/
+
+# --- Tool caches and test output -------------------------------------------
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Node (extension, later) -------------------------------------------------
+node_modules/
+
+# --- Editors and OS -----------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Always committed, even if a rule above would match ---------------------
+!config/companies.jsonl
+!tests/fixtures/**

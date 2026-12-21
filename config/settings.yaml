@@ -1,0 +1,40 @@
+# job-agent settings. Secrets never go here: APP_DATABASE_URL (and optional CHROME_PATH)
+# come from the environment (.env). Unknown keys are rejected.
+
+freehire:
+  base_url: "https://freehire.me/api/v1"
+  # Search profile ported from freehire-nocodb/ingest.py.
+  categories:
+    - software_engineering
+    - backend
+    - fullstack
+    - ml_ai
+    - ai_engineering
+    - data_science
+  seniority: [intern, junior, middle]
+  days: 30            # posted_within_days
+  direct_only: false  # true excludes aggregator sources (adzuna, whatjobs-*, ...)
+  # One request per place. Each place sets exactly one of countries or cities.
+  places:
+    - name: UK
+      countries: GB
+    - name: Netherlands
+      countries: NL
+    - name: Paris
+      cities: Paris
+    - name: UAE
+      countries: AE
+    - name: India
+      countries: IN
+      visa_required: false  # India was searched without the visa filter
+
+greenhouse:
+  base_url: "https://boards-api.greenhouse.io/v1"
+
+find:
+  daily_at: "07:00"             # HH:MM, local time in `timezone`
+  timezone: "Europe/London"
+  catchup_window_hours: 24
+  max_parallel_companies: 4     # 1..16
+
+companies_file: "config/companies.jsonl"

@@ -1,0 +1,17 @@
+# Allowlist: the build context holds only what docker/agent/Dockerfile copies.
+# Everything else (.env, backups, .venv, tests, docs) never reaches the Docker daemon.
+*
+
+!pyproject.toml
+!uv.lock
+!.python-version
+!CLAUDE.md
+!alembic.ini
+!migrations/
+!src/
+
+# Never ship bytecode or caches, even from inside the allowed folders.
+**/__pycache__
+**/*.py[oc]
+**/.mypy_cache
+**/.ruff_cache

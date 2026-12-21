@@ -1,0 +1,65 @@
+[project]
+name = "job-agent"
+version = "0.1.0"
+description = "Collects job links from freehire and Greenhouse into Postgres, browsed in NocoDB"
+readme = "CLAUDE.md"
+requires-python = ">=3.12,<3.13"
+# Every direct dependency is pinned exactly; uv.lock pins the rest (with hashes).
+# Change a version only with the user's approval: edit the pin, run `uv lock`, commit both.
+dependencies = [
+    "hatchet-sdk==2.1.1",  # workflows, crons, retries; exact pin, must match the hatchet-lite server image
+    "httpx==0.29.0",  # HTTP client for freehire and Greenhouse
+    "pydantic==2.14.4",  # models and settings validation
+    "pyyaml==6.0.5",  # config/settings.yaml
+    "sqlalchemy[asyncio]==2.1.10",
+    "asyncpg==0.32.0",  # Postgres driver
+    "alembic==1.20.1",  # database migrations
+    "tzdata==2026.6",  # time zone data for zoneinfo on Windows (Europe/London)
+]
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-cov==7.1.0",
+    "respx==0.23.1",  # fake HTTP in tests
+    "types-pyyaml==6.0.12.20261220",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev"]
+required-version = ">=0.11.8,<0.12"   # same uv everywhere, so uv.lock is read the same way
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"  # session-scoped DB fixtures and tests share one loop
+markers = [
+    "db: needs Postgres (skipped unless TEST_DATABASE_URL is set)",
+    "infra: needs Docker Compose (skipped unless RUN_INFRA=1)",
+]
+addopts = "-ra --strict-markers --import-mode=importlib"  # no __init__.py needed in tests/
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["docs"]  # docs hold hand-written API sketches, not code
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S608"]  # asserts, fake secrets, SQL built from fixed test table names
+"tests/infra/**" = ["S603", "S607"]  # infra tests drive the docker CLI
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
