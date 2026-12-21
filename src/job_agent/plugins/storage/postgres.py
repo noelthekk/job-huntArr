@@ -269,6 +269,10 @@ def _apply_entry(current: Company | None, entry: CompanyEntry) -> Company:
     if entry.greenhouse_token is not None:
         changes["ats_type"] = AtsType.GREENHOUSE
         changes["ats_slug"] = entry.greenhouse_token
+    if entry.ashby_org is not None:
+        changes["ats_slug"] = entry.ashby_org
+    if entry.lever_site is not None:
+        changes["ats_slug"] = entry.lever_site
     if entry.careers_url is not None:
         changes["careers_url"] = entry.careers_url
     if entry.active is not None:

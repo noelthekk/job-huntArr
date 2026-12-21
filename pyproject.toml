@@ -1,7 +1,7 @@
 [project]
 name = "job-agent"
-version = "0.1.0"
-description = "Collects job links from freehire and Greenhouse into Postgres, browsed in NocoDB"
+version = "0.2.0"
+description = "Collects job links from freehire, Greenhouse, Ashby and Lever into Postgres, browsed in NocoDB"
 readme = "CLAUDE.md"
 requires-python = ">=3.12,<3.13"
 # Every direct dependency is pinned exactly; uv.lock pins the rest (with hashes).

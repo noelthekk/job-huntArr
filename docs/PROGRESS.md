@@ -2,9 +2,9 @@
 
 The orchestrator's memory. Update after every module. Statuses: `todo`, `brief`, `red` (tests written and failing), `green` (code passes), `verify`, `review`, `fix-1`, `fix-2`, `done`, `blocked`.
 
-Current phase: **Phase 1 / v0.1: red (tests) and green (core, migrations, compose) in progress**
+Current phase: **v0.2: Ashby and Lever sources implemented**
 
-## Phase 1, v0.1 (build now)
+## Phase 1, v0.1
 
 | Group | Module | Status | Commit | Notes |
 |---|---|---|---|---|

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+if [ -f new-project/pyproject.toml ]; then
+  cd new-project
+elif [ ! -f pyproject.toml ]; then
+  echo "pre-commit: pyproject.toml not found" >&2
+  exit 1
+fi
+
+uv run --locked ruff check src tests scripts migrations
+uv run --locked ruff format --check src tests scripts migrations
+uv run --locked pyrefly check

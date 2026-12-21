@@ -1,10 +1,10 @@
 # job-agent
 
-A local job search system. v0.1 collects job links from freehire and Greenhouse into Postgres, shown in NocoDB, and the user applies by hand. Later versions (see `docs/ROADMAP.md`) may add more sources and assisted applying, never submitting or sending on the user's behalf.
+A local job search system. v0.2 collects job links from freehire, Greenhouse, Ashby and Lever into Postgres, shown in NocoDB, and the user applies by hand. Later versions (see `docs/ROADMAP.md`) may add more sources and assisted applying, never submitting or sending on the user's behalf.
 
 ## Read first
 
-- `docs/PHASE1.md`: **what is being built now**, v0.1, a job link aggregator (freehire + Greenhouse). No browser automation for now: you apply by hand. Overrides PLAN.md where they differ.
+- `docs/PHASE1.md`: base link aggregator plan. v0.2 extends it with Ashby and Lever sources. No browser automation for now: you apply by hand. Overrides PLAN.md where they differ.
 - `docs/ROADMAP.md`: what comes after v0.1.
 - `docs/ARCHITECTURE.md`: decisions, layering and the hard rules.
 - `docs/PLAN.md`: modules, owned files, interfaces, stage order, open questions.

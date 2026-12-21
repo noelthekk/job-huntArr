@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+msg_file="$1"
+subject=$(sed -n '1p' "$msg_file")
+
+case "$subject" in
+  feat:*|feat\(*\):*|fix:*|fix\(*\):*|refactor:*|refactor\(*\):*|perf:*|perf\(*\):*|docs:*|docs\(*\):*|test:*|test\(*\):*|chore:*|chore\(*\):*|build:*|build\(*\):*|ci:*|ci\(*\):*|style:*|style\(*\):*|revert:*|revert\(*\):*)
+    ;;
+  *)
+    echo "commit-msg: subject must follow Conventional Commits" >&2
+    echo "example: feat(scope): add thing" >&2
+    exit 1
+    ;;
+esac
+
+if [ "${#subject}" -gt 72 ]; then
+  echo "commit-msg: subject must be 72 characters or less" >&2
+  exit 1
+fi
+
+if printf '%s' "$subject" | grep -Eq '\.$'; then
+  echo "commit-msg: subject must not end with a period" >&2
+  exit 1
+fi
+
+if grep -Eiq 'claude|anthropic|generated with|co-authored-by:.*(claude|anthropic)' "$msg_file"; then
+  echo "commit-msg: remove AI attribution or Claude/Anthropic mentions" >&2
+  exit 1
+fi
