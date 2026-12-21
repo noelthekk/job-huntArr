@@ -1,0 +1,186 @@
+# job-agent v0.1 stack. See docs/PHASE1.md section 2.
+#
+# - Every published port binds to 127.0.0.1 only.
+# - All state lives in named volumes or the Postgres databases, so it survives
+#   `docker compose restart` and `down` / `up`. Never remove volumes.
+# - Images are pinned by tag and multi-arch index digest. To upgrade one: back up
+#   (`mise run backup`), change the tag and digest together, then `mise run up`.
+# - Secrets come only from `.env` (copy `.env.example`). `${VAR:?}` fails fast when unset.
+
+name: job-agent
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    # Plain Postgres, no extensions. Major 17 matches what Supabase runs, so a dump
+    # of `app` restores there unchanged (PHASE1 section 3).
+    image: postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    command: ["postgres", "-c", "max_connections=200"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=postgres", "--dbname=postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    logging: *default-logging
+
+  db-init:
+    # One-shot: creates the app, hatchet and nocodb roles and databases if missing.
+    # Idempotent, so it runs on every `up`.
+    image: postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    entrypoint: ["/bin/sh", "/db-init/init.sh"]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGDATABASE: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      HATCHET_DB_PASSWORD: ${HATCHET_DB_PASSWORD:?set HATCHET_DB_PASSWORD in .env}
+      NOCODB_DB_PASSWORD: ${NOCODB_DB_PASSWORD:?set NOCODB_DB_PASSWORD in .env}
+    volumes:
+      - ./docker/db-init:/db-init:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *default-logging
+
+  hatchet-lite:
+    # Engine and dashboard in one container, Postgres-only mode (no RabbitMQ).
+    # v0.126.0 is at or above every minimum hatchet-sdk 2.1.1 checks for
+    # (worker v0.80.0, dynamic DAGs v0.125.0; see hatchet_sdk/engine_version.py).
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-lite:v0.126.0@sha256:2ce45e1676e5ebc14cebd8408fff86f3a3933d316a93e9c30f53f6026586c335
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://hatchet:${HATCHET_DB_PASSWORD:?set HATCHET_DB_PASSWORD in .env}@postgres:5432/hatchet?sslmode=disable
+      SERVER_MSGQUEUE_KIND: postgres
+      SERVER_URL: http://localhost:8888
+      SERVER_AUTH_COOKIE_DOMAIN: localhost
+      SERVER_AUTH_COOKIE_INSECURE: "t"
+      SERVER_ALLOW_SIGNUP: "f"
+      SERVER_GRPC_BIND_ADDRESS: 0.0.0.0
+      SERVER_GRPC_PORT: "7077"
+      SERVER_GRPC_INSECURE: "t"
+      # Workers reach the engine over the Compose network, never through the host.
+      SERVER_GRPC_BROADCAST_ADDRESS: hatchet-lite:7077
+      SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS: localhost:7077
+      # Seeds the dashboard login on first start only.
+      ADMIN_EMAIL: ${HATCHET_ADMIN_EMAIL:?set HATCHET_ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${HATCHET_ADMIN_PASSWORD:?set HATCHET_ADMIN_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      # Generated server config, cookie secrets and signing keys. Losing these
+      # invalidates every API token, so they live in a named volume.
+      - hatchet-config:/config
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8733/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    logging: *default-logging
+
+  nocodb:
+    image: nocodb/nocodb:2026.12.0@sha256:21ad9b7518dce838a8c858a642405b2341f1f795b0ac5f5f98e4c89fbdde9d11
+    restart: unless-stopped
+    environment:
+      # NocoDB keeps its own metadata in the `nocodb` database.
+      NC_DB: pg://postgres:5432?u=nocodb&p=${NOCODB_DB_PASSWORD:?set NOCODB_DB_PASSWORD in .env}&d=nocodb
+      NC_AUTH_JWT_SECRET: ${NOCODB_JWT_SECRET:?set NOCODB_JWT_SECRET in .env}
+      NC_ADMIN_EMAIL: ${NOCODB_ADMIN_EMAIL:?set NOCODB_ADMIN_EMAIL in .env}
+      NC_ADMIN_PASSWORD: ${NOCODB_ADMIN_PASSWORD:?set NOCODB_ADMIN_PASSWORD in .env}
+      NC_PUBLIC_URL: http://localhost:8090
+      NC_DISABLE_TELE: "true"
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - nocodb-data:/usr/app/data
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      # Node is always in the image; curl and wget may not be.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/v1/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    logging: *default-logging
+
+  agent:
+    # Our Hatchet worker. Stateless: config is read from ./config, data goes to Postgres.
+    build:
+      context: .
+      dockerfile: docker/agent/Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_DATABASE_URL: postgresql://app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/app
+      # Written into .env by `mise run hatchet-token` after the first `up`.
+      HATCHET_CLIENT_TOKEN: ${HATCHET_CLIENT_TOKEN}
+      HATCHET_CLIENT_HOST_PORT: hatchet-lite:7077
+      HATCHET_CLIENT_SERVER_URL: http://hatchet-lite:8888
+      HATCHET_CLIENT_TLS_STRATEGY: none
+      HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED: "true"
+      HATCHET_CLIENT_WORKER_HEALTHCHECK_PORT: "8001"
+    volumes:
+      # Edits to companies.jsonl or settings.yaml need no rebuild.
+      - ./config:/app/config:ro
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      hatchet-lite:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    develop:
+      # `mise run dev` (docker compose watch): code edits sync and restart the worker,
+      # dependency or image changes rebuild it.
+      watch:
+        - action: sync+restart
+          path: ./src
+          target: /app/src
+        - action: sync+restart
+          path: ./migrations
+          target: /app/migrations
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./uv.lock
+        - action: rebuild
+          path: ./docker/agent/Dockerfile
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  nocodb-data:
+  hatchet-config:

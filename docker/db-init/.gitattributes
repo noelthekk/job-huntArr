@@ -1,0 +1,2 @@
+# The script runs under /bin/sh in a Linux container: a CRLF checkout on Windows would break it.
+*.sh text eol=lf

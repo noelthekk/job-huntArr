@@ -1,0 +1,121 @@
+# job-agent tasks. Run `mise tasks` for the list, `mise run <task>` to run one.
+# Extra arguments go after `--`, for example `mise run open -- --limit 15`.
+#
+# Nothing here ever removes volumes: data survives `down` / `up` (docs/ARCHITECTURE.md, Persistence).
+
+[tools]
+uv = "0.11.8"  # same as pyproject.toml `required-version`, so uv.lock is read the same way
+
+[env]
+_.file = ".env"
+
+# --- Setup -------------------------------------------------------------------------
+
+[tasks.setup]
+description = "Create .venv and install the exact locked versions (host, for tests and host commands)"
+run = "uv sync --locked"
+
+# --- Stack -------------------------------------------------------------------------
+
+[tasks.up]
+description = "Build the agent if needed and start the whole stack in the background"
+run = "docker compose up -d --build"
+
+[tasks.down]
+description = "Stop and remove the containers; volumes and data are kept"
+run = "docker compose down --timeout 30"
+
+[tasks.dev]
+description = "docker compose watch: src/ edits sync into agent and restart it; dependency edits rebuild"
+run = "docker compose watch"
+
+[tasks.logs]
+description = "Follow logs (all services, or name one: mise run logs -- agent)"
+run = "docker compose logs --follow --tail 200"
+
+[tasks.migrate]
+description = "Apply database migrations to the app database (alembic upgrade head, inside agent)"
+run = "docker compose run --rm --no-deps agent alembic upgrade head"
+
+[tasks.backup]
+description = "pg_dumpall plus a tar of each named volume into backups\\<timestamp>\\ (never deletes anything)"
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup.ps1"
+
+# Placeholder: prints a message and fails, so it can never be mistaken for a restore.
+[tasks.restore]
+description = "Restore a backup (not yet available: restore script comes with its own tests in the second batch)"
+run = "echo restore is not yet available: the restore script comes with its own tests in the second batch && exit 1"
+
+# --- Hatchet and NocoDB ------------------------------------------------------------
+
+[tasks.hatchet-token]
+description = "Create the worker API token, write HATCHET_CLIENT_TOKEN into .env, restart agent (not yet available: P1.14)"
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/hatchet_token.ps1"
+
+[tasks.nocodb-setup]
+description = "Connect NocoDB to the app database and build the job views, idempotent (not yet available: P1.15)"
+run = "uv run --locked python scripts/nocodb_setup.py"
+
+[tasks.nocodb-setup.env]
+APP_DATABASE_URL = "postgresql://app:{{ env.APP_DB_PASSWORD | default(value='') }}@127.0.0.1:5433/app"
+
+# Placeholder: prints a message and fails until P1.15 adds the CSV export.
+[tasks.export]
+description = "Export the job views to CSV (not yet available: P1.15)"
+run = "echo export is not yet available: it comes with P1.15 nocodb-setup && exit 1"
+
+# --- Running the workflows ---------------------------------------------------------
+
+[tasks.find]
+description = "Run the find workflow now, same as the Hatchet dashboard's run button (not yet available: P1.13)"
+run = "docker compose exec agent python -m job_agent.apps.schedules run find"
+
+[tasks.setup-companies]
+description = "Run the setup workflow now: sync config/companies.jsonl and detect Greenhouse boards (not yet available: P1.13)"
+run = "docker compose exec agent python -m job_agent.apps.schedules run setup"
+
+[tasks.open]
+description = "Open the newest unopened matching jobs as Chrome tabs (mise run open -- --limit 15)"
+run = "uv run --locked python -m job_agent.apps.open_jobs"
+
+[tasks.open.env]
+APP_DATABASE_URL = "postgresql://app:{{ env.APP_DB_PASSWORD | default(value='') }}@127.0.0.1:5433/app"
+
+# --- Checks ------------------------------------------------------------------------
+
+[tasks.test]
+description = "Fast offline test suite"
+run = "uv run --locked pytest"
+
+[tasks.test-db]
+description = "Database tests against the Compose Postgres on 127.0.0.1:5433 (needs `mise run up`)"
+run = "uv run --locked pytest -m db"
+
+[tasks.test-db.env]
+# Superuser, because the fixtures create and drop throwaway test databases.
+TEST_DATABASE_URL = "postgresql://postgres:{{ env.POSTGRES_PASSWORD | default(value='') }}@127.0.0.1:5433/postgres"
+
+[tasks.test-infra]
+description = "Infra tests that drive Docker Compose (needs Docker running)"
+run = "uv run --locked pytest -m infra"
+
+[tasks.test-infra.env]
+RUN_INFRA = "1"
+
+[tasks.lint]
+description = "ruff lint and format check (no changes)"
+run = [
+  "uv run --locked ruff check",
+  "uv run --locked ruff format --check",
+]
+
+[tasks.fmt]
+description = "Apply ruff fixes and formatting"
+run = [
+  "uv run --locked ruff check --fix",
+  "uv run --locked ruff format",
+]
+
+[tasks.typecheck]
+description = "mypy --strict on the package"
+run = "uv run --locked mypy src/job_agent"
