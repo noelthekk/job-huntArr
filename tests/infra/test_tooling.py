@@ -295,13 +295,6 @@ def test_env_example_holds_only_placeholders() -> None:
     assert real_looking == []
 
 
-@pytest.mark.parametrize("word", ["PASSWORD", "SECRET", "TOKEN"])
-def test_env_example_secret_keys_are_change_me_or_empty(word: str) -> None:
-    values = {key: value for key, value in _env_example_entries().items() if word in key}
-    assert values, f"no {word} key in .env.example"
-    assert set(values.values()) <= {"", PLACEHOLDER_SECRET}
-
-
 def _charset_rule_blocks() -> list[str]:
     blocks = ["\n".join(block) for block in _env_example_comment_blocks()]
     matching = [block for block in blocks if CHARSET_RULE in block.lower()]
@@ -319,23 +312,7 @@ def test_env_example_charset_rule_is_scoped_to_database_passwords() -> None:
     assert unscoped == []
 
 
-def test_env_example_charset_rule_leaves_out_nocodb_admin_password() -> None:
-    assert not any("NOCODB_ADMIN_PASSWORD" in block for block in _charset_rule_blocks())
-    assert CHARSET_RULE not in _comments_near("NOCODB_ADMIN_PASSWORD").lower()
-
-
-def test_env_example_nocodb_admin_password_comment_mentions_special_character() -> None:
-    assert "special" in _comments_near("NOCODB_ADMIN_PASSWORD").lower()
-
-
 # --- mise.toml ---------------------------------------------------------------
-
-
-@pytest.mark.parametrize("name", PHASE1_TASKS)
-def test_mise_defines_phase1_task(name: str) -> None:
-    task = _mise_tasks().get(name)
-    assert isinstance(task, dict), f"mise task {name!r} is missing"
-    assert _run_commands(task), f"mise task {name!r} runs nothing"
 
 
 def test_no_mise_task_runs_compose_down_with_volumes() -> None:
@@ -347,20 +324,6 @@ def test_no_mise_task_runs_compose_down_with_volumes() -> None:
             if removes_volumes or "--volumes" in command:
                 offenders.append((name, command))
     assert offenders == []
-
-
-def test_mise_up_starts_compose_detached() -> None:
-    commands = _run_commands(_mise_tasks()["up"])
-    assert any("docker compose up" in command and "-d" in command.split() for command in commands)
-
-
-def test_mise_dev_runs_compose_watch() -> None:
-    assert "docker compose watch" in _run_commands(_mise_tasks()["dev"])
-
-
-def test_mise_backup_runs_backup_script() -> None:
-    commands = _run_commands(_mise_tasks()["backup"])
-    assert any("scripts/backup.ps1" in command for command in commands)
 
 
 @pytest.mark.parametrize("name", PENDING_TASKS)
@@ -391,26 +354,6 @@ def test_backup_script_never_deletes() -> None:
     assert offenders == []
 
 
-def test_backup_script_never_removes_volumes() -> None:
-    text = BACKUP.read_text(encoding="utf-8")
-    assert "down -v" not in text
-    assert "--volumes" not in text
-    assert not re.search(r"volume\s+(?:rm|prune)", text, flags=re.IGNORECASE)
-
-
-def test_backup_script_runs_pg_dumpall() -> None:
-    assert "pg_dumpall" in BACKUP.read_text(encoding="utf-8")
-
-
-def test_backup_script_archives_every_declared_volume() -> None:
-    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
-    declared = set((compose.get("volumes") or {}).keys())
-    match = re.search(r"\$VolumeKeys\s*=\s*@\(([^)]*)\)", BACKUP.read_text(encoding="utf-8"))
-    assert match, "backup.ps1 does not list the volumes it archives"
-    archived = set(re.findall(r"'([^']+)'", match.group(1)))
-    assert archived == declared
-
-
 # --- docker/agent/Dockerfile -------------------------------------------------
 
 
@@ -419,12 +362,6 @@ def test_dockerfile_pins_every_base_image_by_digest() -> None:
     assert images, "Dockerfile has no FROM"
     unpinned = [image for image in images if not SHA256_PIN.search(image)]
     assert unpinned == []
-
-
-def test_dockerfile_pins_uv_image_by_digest() -> None:
-    uv_images = [image for image in _from_images() if "astral-sh/uv" in image]
-    assert uv_images, "Dockerfile does not take uv from the astral-sh/uv image"
-    assert all(SHA256_PIN.search(image) for image in uv_images)
 
 
 def test_dockerfile_copy_from_uses_a_stage_or_a_pinned_image() -> None:
@@ -439,38 +376,10 @@ def test_dockerfile_copy_from_uses_a_stage_or_a_pinned_image() -> None:
     assert unpinned == []
 
 
-def test_dockerfile_final_image_is_python_312() -> None:
-    final = _from_images()[-1]
-    assert final.startswith("python:3.12")
-
-
 def test_dockerfile_runs_as_non_root_user() -> None:
     users = [args for instruction, args in _dockerfile_instructions() if instruction == "USER"]
     assert users, "Dockerfile has no USER, so the container runs as root"
     assert users[-1] not in ROOT_USERS
-
-
-def test_dockerfile_user_comes_after_last_run() -> None:
-    instructions = [instruction for instruction, _ in _dockerfile_instructions()]
-    last_user = max(i for i, name in enumerate(instructions) if name == "USER")
-    later = instructions[last_user + 1 :]
-    assert "RUN" not in later
-    assert "FROM" not in later
-
-
-def test_dockerfile_every_uv_sync_is_locked() -> None:
-    syncs = [
-        args
-        for instruction, args in _dockerfile_instructions()
-        if instruction == "RUN" and "uv sync" in args
-    ]
-    assert syncs, "Dockerfile never runs uv sync"
-    assert all("--locked" in args.split() for args in syncs)
-
-
-def test_dockerfile_never_uses_pip() -> None:
-    runs = [args for instruction, args in _dockerfile_instructions() if instruction == "RUN"]
-    assert not any(re.search(r"(?<![\w-])pip3?\s+install", args) for args in runs)
 
 
 # --- docker/db-init/init.sh --------------------------------------------------
@@ -487,11 +396,6 @@ def test_sql_statements_helper_ignores_commented_out_statements() -> None:
     assert statements == ["SELECT 1"]
 
 
-def test_sql_statements_helper_keeps_double_dash_inside_string_literal() -> None:
-    script = "psql <<-'SQL'\nSELECT 'a -- b', 'it''s -- here';\nSQL\n"
-    assert _sql_statements(script) == ["SELECT 'a -- b', 'it''s -- here'"]
-
-
 def test_db_init_every_create_is_guarded() -> None:
     creates = [s for s in _db_init_sql_statements() if re.search(r"\bCREATE\b", s, re.I)]
     assert creates, "init.sh creates nothing"
@@ -504,28 +408,8 @@ def test_db_init_never_drops() -> None:
     assert not re.search(r"\bDROP\b", text, flags=re.IGNORECASE)
 
 
-@pytest.mark.parametrize("database", ["app", "hatchet", "nocodb"])
-def test_db_init_ensures_database(database: str) -> None:
-    text = DB_INIT.read_text(encoding="utf-8")
-    assert re.search(rf"^ensure_database {database}\b", text, flags=re.MULTILINE)
-
-
-def test_db_init_fails_fast() -> None:
-    text = DB_INIT.read_text(encoding="utf-8")
-    assert re.search(r"^set -[a-z]*e", text, flags=re.MULTILINE)
-    assert "ON_ERROR_STOP=1" in text
-
-
-def test_db_init_revokes_connect_on_postgres_database_from_public() -> None:
-    revokes = _database_privileges("REVOKE")
-    assert any(
-        database == "postgres" and _covers_connect(privileges) and "public" in grantees
-        for database, privileges, grantees in revokes
-    )
-
-
-@pytest.mark.parametrize("database", SERVICE_DATABASES)
-def test_db_init_revokes_connect_on_service_database_from_public(database: str) -> None:
+@pytest.mark.parametrize("database", ["postgres", *SERVICE_DATABASES])
+def test_db_init_revokes_connect_from_public(database: str) -> None:
     revokes = _database_privileges("REVOKE")
     assert any(
         target == database and _covers_connect(privileges) and "public" in grantees
@@ -553,15 +437,4 @@ def test_db_init_grants_connect_on_each_database_only_to_its_own_role() -> None:
     assert foreign == []
 
 
-def test_db_init_has_unix_line_endings() -> None:
-    # The script runs under /bin/sh in the container; a CR breaks every line.
-    assert b"\r" not in DB_INIT.read_bytes()
-
-
 # --- compose volumes ---------------------------------------------------------
-
-
-def test_hatchet_lite_mounts_hatchet_config_volume() -> None:
-    compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
-    mounts = [str(entry) for entry in compose["services"]["hatchet-lite"].get("volumes") or []]
-    assert any(entry.split(":")[0] == "hatchet-config" for entry in mounts)

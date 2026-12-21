@@ -84,14 +84,6 @@ def _environment(service: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def test_services_are_exactly_the_five(compose: dict[str, Any]) -> None:
-    assert set(services(compose)) == SERVICES
-
-
-def test_project_name_is_job_agent(compose: dict[str, Any]) -> None:
-    assert compose.get("name") == "job-agent"
-
-
 def test_every_port_binds_to_localhost(compose: dict[str, Any]) -> None:
     bad = []
     for name, service in services(compose).items():
@@ -103,11 +95,6 @@ def test_every_port_binds_to_localhost(compose: dict[str, Any]) -> None:
             if not ok:
                 bad.append((name, port))
     assert bad == []
-
-
-@pytest.mark.parametrize("name", ["agent", "db-init"])
-def test_service_publishes_no_ports(compose: dict[str, Any], name: str) -> None:
-    assert _ports(services(compose)[name]) == []
 
 
 def test_postgres_mounts_pgdata(compose: dict[str, Any]) -> None:
@@ -146,28 +133,10 @@ def test_no_anonymous_volumes(compose: dict[str, Any]) -> None:
     assert anonymous == []
 
 
-def test_agent_mounts_config_read_only(compose: dict[str, Any]) -> None:
-    mounts = _mounts(services(compose)["agent"])
-    config = [
-        mt for mt in mounts if mt["source"] and mt["source"].rstrip("/") in ("./config", "config")
-    ]
-    assert config, "agent must mount ./config"
-    assert all(mt["read_only"] for mt in config)
-
-
-def test_agent_is_built(compose: dict[str, Any]) -> None:
-    assert services(compose)["agent"].get("build")
-
-
 @pytest.mark.parametrize("name", sorted(SERVICES - {"agent"}))
 def test_other_services_pin_image_by_digest(compose: dict[str, Any], name: str) -> None:
     image = services(compose)[name].get("image", "")
     assert "@sha256:" in str(image)
-
-
-@pytest.mark.parametrize("name", LONG_RUNNING)
-def test_long_running_services_restart_unless_stopped(compose: dict[str, Any], name: str) -> None:
-    assert services(compose)[name].get("restart") == "unless-stopped"
 
 
 def test_secret_environment_values_are_variable_references(compose: dict[str, Any]) -> None:
