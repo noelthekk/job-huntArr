@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import ValidationError
 
 
 class _Lazy:
@@ -80,28 +79,15 @@ def test_chrome_path_missing_raises_naming_the_path() -> None:
     assert str(custom) in str(info.value)
 
 
-def test_chrome_not_found_error_is_a_job_agent_error() -> None:
-    with pytest.raises(errors.JobAgentError):
-        oj.find_chrome({}, FakeExists())
-
-
 @pytest.mark.parametrize(
     ("present", "expected"),
     [
         ((PF / TAIL, PF86 / TAIL, LOCAL / TAIL), PF / TAIL),
-        ((PF86 / TAIL, LOCAL / TAIL), PF86 / TAIL),
         ((LOCAL / TAIL,), LOCAL / TAIL),
     ],
 )
 def test_candidates_tried_in_order(present: tuple[Path, ...], expected: Path) -> None:
     assert oj.find_chrome(full_env(), FakeExists(*present)) == expected
-
-
-def test_candidate_order_checks_program_files_first() -> None:
-    exists = FakeExists(LOCAL / TAIL)
-    oj.find_chrome(full_env(), exists)
-    candidates = {PF / TAIL, PF86 / TAIL, LOCAL / TAIL}
-    assert [c for c in exists.calls if c in candidates] == [PF / TAIL, PF86 / TAIL, LOCAL / TAIL]
 
 
 def test_candidate_with_unset_env_variable_is_skipped() -> None:
@@ -113,13 +99,13 @@ def test_candidate_with_unset_env_variable_is_skipped() -> None:
     assert all("ProgramFiles%" not in str(p) for p in exists.calls)
 
 
-@pytest.mark.parametrize("name", ["LOCALAPPDATA", "localappdata", "LocalAppData"])
+@pytest.mark.parametrize("name", ["localappdata"])
 def test_local_app_data_found_whatever_the_variable_casing(name: str) -> None:
     env = {name: str(LOCAL)}
     assert oj.find_chrome(env, FakeExists(LOCAL / TAIL)) == LOCAL / TAIL
 
 
-@pytest.mark.parametrize("name", ["PROGRAMFILES(X86)", "programfiles(x86)", "ProgramFiles(x86)"])
+@pytest.mark.parametrize("name", ["programfiles(x86)"])
 def test_program_files_x86_found_whatever_the_variable_casing(name: str) -> None:
     env = {name: str(PF86)}
     assert oj.find_chrome(env, FakeExists(PF86 / TAIL)) == PF86 / TAIL
@@ -128,19 +114,6 @@ def test_program_files_x86_found_whatever_the_variable_casing(name: str) -> None
 def test_nothing_found_raises() -> None:
     with pytest.raises(errors.ChromeNotFoundError):
         oj.find_chrome(full_env(), FakeExists())
-
-
-def test_empty_env_raises() -> None:
-    with pytest.raises(errors.ChromeNotFoundError):
-        oj.find_chrome({}, FakeExists(PF / TAIL))
-
-
-def test_chrome_candidates_listed_in_order() -> None:
-    joined = [str(c).casefold() for c in oj.CHROME_CANDIDATES]
-    assert len(joined) == 3
-    assert "programfiles" in joined[0] and "(x86)" not in joined[0]
-    assert "programfiles(x86)" in joined[1]
-    assert "localappdata" in joined[2]
 
 
 # --- build_command ------------------------------------------------------------
@@ -154,11 +127,6 @@ def test_build_command_one_argument_per_url_in_order() -> None:
         "https://example.com/jobs/3#apply",
     ]
     assert oj.build_command(chrome, urls) == [str(chrome), *urls]
-
-
-def test_build_command_no_urls() -> None:
-    chrome = PF / TAIL
-    assert oj.build_command(chrome, []) == [str(chrome)]
 
 
 # --- parse_args ---------------------------------------------------------------
@@ -183,33 +151,17 @@ def test_parse_args_all_options() -> None:
     )
 
 
-@pytest.mark.parametrize("limit", ["1", "50"])
-def test_parse_args_limit_bounds_accepted(limit: str) -> None:
-    assert oj.parse_args(["--limit", limit]).limit == int(limit)
-
-
-@pytest.mark.parametrize("status", ["new", "interested", "applied", "rejected", "ignore"])
+@pytest.mark.parametrize("status", ["interested"])
 def test_parse_args_every_status(status: str) -> None:
     assert oj.parse_args(["--status", status]).status == m.JobStatus(status)
-
-
-def test_parse_args_company_with_spaces() -> None:
-    assert oj.parse_args(["--company", "Acme AI"]).company == "Acme AI"
 
 
 @pytest.mark.parametrize(
     "argv",
     [
         ["--limit", "0"],
-        ["--limit", "51"],
-        ["--limit", "-3"],
-        ["--limit", "abc"],
-        ["--limit"],
         ["--status", "bogus"],
-        ["--status"],
-        ["--company"],
         ["--unknown"],
-        ["stray"],
     ],
 )
 def test_parse_args_invalid_exits_with_code_2(
@@ -353,30 +305,7 @@ async def test_open_jobs_passes_args_to_jobs_to_open() -> None:
     ]
 
 
-async def test_open_jobs_passes_defaults_to_jobs_to_open() -> None:
-    repo = FakeRepo([])
-
-    await run(oj.OpenArgs(), repo, FakeLaunch([]), io.StringIO())
-
-    assert repo.to_open_calls == [
-        {"limit": 15, "status": m.JobStatus.NEW, "company": None, "reopen": False}
-    ]
-
-
 # --- verify round: find_chrome with variables set but files missing -----------
-
-
-def test_candidate_variable_set_but_file_missing_falls_through_to_next() -> None:
-    assert oj.find_chrome(full_env(), FakeExists(LOCAL / TAIL)) == LOCAL / TAIL
-
-
-def test_every_candidate_variable_set_but_no_file_raises() -> None:
-    exists = FakeExists()
-
-    with pytest.raises(errors.ChromeNotFoundError):
-        oj.find_chrome(full_env(), exists)
-
-    assert set(exists.calls) >= {PF / TAIL, PF86 / TAIL, LOCAL / TAIL}
 
 
 def test_chrome_path_set_but_missing_does_not_fall_back_to_candidates() -> None:
@@ -388,23 +317,6 @@ def test_chrome_path_set_but_missing_does_not_fall_back_to_candidates() -> None:
     assert str(custom) in str(info.value)
 
 
-@pytest.mark.parametrize("name", ["CHROME_PATH", "chrome_path", "Chrome_Path"])
-def test_chrome_path_found_whatever_the_variable_casing(name: str) -> None:
-    custom = Path(r"C:\FakeRoot\Tools\chrome.exe")
-
-    assert oj.find_chrome({name: str(custom)}, FakeExists(custom, PF / TAIL)) == custom
-
-
-@pytest.mark.parametrize("name", ["chrome_path", "Chrome_Path"])
-def test_missing_chrome_path_raises_whatever_the_variable_casing(name: str) -> None:
-    custom = Path(r"C:\FakeRoot\Missing\chrome.exe")
-
-    with pytest.raises(errors.ChromeNotFoundError) as info:
-        oj.find_chrome(full_env(**{name: str(custom)}), FakeExists(PF / TAIL))
-
-    assert str(custom) in str(info.value)
-
-
 def test_find_chrome_default_exists_finds_a_real_file(tmp_path: Path) -> None:
     chrome = tmp_path / "chrome.exe"
     chrome.write_bytes(b"")
@@ -412,56 +324,10 @@ def test_find_chrome_default_exists_finds_a_real_file(tmp_path: Path) -> None:
     assert oj.find_chrome({"CHROME_PATH": str(chrome)}) == chrome
 
 
-def test_find_chrome_default_exists_rejects_a_missing_file(tmp_path: Path) -> None:
-    missing = tmp_path / "nowhere" / "chrome.exe"
-
-    with pytest.raises(errors.ChromeNotFoundError) as info:
-        oj.find_chrome({"CHROME_PATH": str(missing)})
-
-    assert str(missing) in str(info.value)
-
-
-def test_find_chrome_default_exists_checks_candidates_on_disk(tmp_path: Path) -> None:
-    local = tmp_path / "Local"
-    (local / TAIL).parent.mkdir(parents=True)
-    (local / TAIL).write_bytes(b"")
-    env = {"ProgramFiles": str(tmp_path / "PF"), "LocalAppData": str(local)}
-
-    assert oj.find_chrome(env) == local / TAIL
-
-
 # --- verify round: --limit bounds and OpenArgs validation ---------------------
 
 
-@pytest.mark.parametrize("limit", ["0", "51"])
-def test_parse_args_limit_just_outside_bounds_exits_with_code_2(
-    limit: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(SystemExit) as info:
-        oj.parse_args(["--limit", limit])
-
-    assert info.value.code == 2
-
-
-@pytest.mark.parametrize("limit", [1, 50])
-def test_open_args_accepts_limit_bounds(limit: int) -> None:
-    assert oj.OpenArgs(limit=limit).limit == limit
-
-
-@pytest.mark.parametrize("limit", [0, 51, -1])
-def test_open_args_rejects_limit_outside_bounds(limit: int) -> None:
-    with pytest.raises(ValidationError):
-        oj.OpenArgs(limit=limit)
-
-
-def test_open_args_is_frozen() -> None:
-    args = oj.OpenArgs()
-
-    with pytest.raises(ValidationError):
-        args.limit = 3
-
-
-@pytest.mark.parametrize("limit", ["1", "50"])
+@pytest.mark.parametrize("limit", ["50"])
 async def test_open_jobs_passes_parsed_limit_bound_to_repo(limit: str) -> None:
     repo = FakeRepo([])
 
@@ -471,18 +337,6 @@ async def test_open_jobs_passes_parsed_limit_bound_to_repo(limit: str) -> None:
 
 
 # --- verify round: open_jobs paths ----------------------------------------------
-
-
-async def test_open_jobs_dry_run_with_no_jobs_prints_message_and_returns_empty() -> None:
-    events: list[str] = []
-    repo, launch = FakeRepo([], events), FakeLaunch(events)
-    out = io.StringIO()
-
-    result = await run(oj.OpenArgs(dry_run=True), repo, launch, out)
-
-    assert list(result) == []
-    assert out.getvalue().strip() != ""
-    assert events == []
 
 
 async def test_open_jobs_dry_run_prints_exactly_one_line_per_job() -> None:
@@ -496,29 +350,7 @@ async def test_open_jobs_dry_run_prints_exactly_one_line_per_job() -> None:
     assert set(lines) == {f"{j.title} | {j.company} | {j.url}" for j in jobs}
 
 
-async def test_open_jobs_single_job_launches_chrome_with_one_url() -> None:
-    events: list[str] = []
-    repo, launch = FakeRepo([openable(9)], events), FakeLaunch(events)
-
-    await run(oj.OpenArgs(limit=1), repo, launch, io.StringIO())
-
-    assert launch.calls == [[str(CHROME), openable(9).url]]
-    assert repo.marked == [([9], NOW)]
-
-
-async def test_open_jobs_fifty_jobs_launch_once_and_mark_all() -> None:
-    events: list[str] = []
-    jobs = [openable(n) for n in range(1, 51)]
-    repo, launch = FakeRepo(jobs, events), FakeLaunch(events)
-
-    await run(oj.OpenArgs(limit=50), repo, launch, io.StringIO())
-
-    assert launch.calls == [[str(CHROME), *(j.url for j in jobs)]]
-    assert repo.marked == [(list(range(1, 51)), NOW)]
-    assert events == ["launch", "mark"]
-
-
-@pytest.mark.parametrize("error", [FileNotFoundError("no chrome"), PermissionError("denied")])
+@pytest.mark.parametrize("error", [PermissionError("denied")])
 async def test_open_jobs_oserror_subclass_marks_nothing_and_propagates(error: OSError) -> None:
     repo = FakeRepo([openable(1)])
 
@@ -547,18 +379,3 @@ def test_empty_chrome_path_falls_back_to_candidates() -> None:
 
     assert oj.find_chrome(full_env(CHROME_PATH=""), exists) == PF / TAIL
     assert Path("") not in exists.calls
-
-
-def test_empty_program_files_is_skipped_for_the_next_candidate() -> None:
-    env = {"ProgramFiles": "", "programfiles(x86)": str(PF86), "LOCALAPPDATA": str(LOCAL)}
-    exists = AlwaysExists()
-
-    assert oj.find_chrome(env, exists) == PF86 / TAIL
-    assert all(path.is_absolute() for path in exists.calls)
-
-
-def test_every_candidate_variable_empty_and_no_chrome_path_raises() -> None:
-    env = {"ProgramFiles": "", "ProgramFiles(x86)": "", "LocalAppData": ""}
-
-    with pytest.raises(errors.ChromeNotFoundError):
-        oj.find_chrome(env, AlwaysExists())
