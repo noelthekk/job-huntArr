@@ -85,8 +85,11 @@ run = "echo export is not yet available: it comes with P1.15 nocodb-setup && exi
 # --- Running the workflows ---------------------------------------------------------
 
 [tasks.find]
-description = "Run the find workflow now, same as the Hatchet dashboard's run button (not yet available: P1.13)"
-run = "docker compose exec agent python -m job_agent.apps.schedules run find"
+description = "Run one find pass: freehire plus configured Greenhouse, Ashby and Lever companies"
+run = "uv run --locked python -m job_agent.apps.find_jobs"
+
+[tasks.find.env]
+APP_DATABASE_URL = "postgresql://app:{{ env.APP_DB_PASSWORD | default(value='') }}@127.0.0.1:5433/app"
 
 [tasks.setup-companies]
 description = "Run the setup workflow now: sync config/companies.jsonl and detect Greenhouse boards (not yet available: P1.13)"
